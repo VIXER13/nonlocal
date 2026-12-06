@@ -19,8 +19,8 @@ class _temperature_condition final {
         size_t qshift = _mesh.quad_shift(e);
         const auto& el = _mesh.container().element_2d(e);
         for (const size_t q : el.qnodes()) {
-            const auto& hooke =
-                hooke_matrix.index() ? std::get<Variable>(hooke_matrix)[qshift] : std::get<Constant>(hooke_matrix);
+            const auto& hooke = hooke_matrix.index() ? std::get<Variable>(hooke_matrix)[qshift] ///
+                                                     : std::get<Constant>(hooke_matrix);        ///
             const auto thermal_stress = calc_stress<T>(hooke, thermal_strain[qshift]);
             const auto wdN = el.weight(q) * _mesh.derivatives(e, i, q);
             integral[X] += wdN[X] * thermal_stress[XX] + wdN[Y] * thermal_stress[XY];
@@ -44,15 +44,15 @@ class _temperature_condition final {
             size_t qshiftNL = _mesh.quad_shift(eNL);
             const std::array<T, 2>& qcoordL = _mesh.quad_coord(eL, qL);
             for (const size_t qNL : elNL.qnodes()) {
-                const auto& hooke =
-                    hooke_matrix.index() ? std::get<Variable>(hooke_matrix)[qshiftNL] : std::get<Constant>(hooke_matrix);
+                const auto& hooke = hooke_matrix.index() ? std::get<Variable>(hooke_matrix)[qshiftNL] ///
+                                                         : std::get<Constant>(hooke_matrix);          ///
                 const T weight = elNL.weight(qNL) * influence(qcoordL, _mesh.quad_coord(qshiftNL)) * _mesh.jacobian(qshiftNL);
                 inner_integral += weight * calc_stress<T>(hooke, thermal_strain[qshiftNL]);
                 ++qshiftNL;
             }
             const auto wdN = elL.weight(qL) * _mesh.derivatives(eL, iL, qL);
             integral[X] += wdN[X] * inner_integral[XX] + wdN[Y] * inner_integral[XY];
-            integral[Y] += wdN[Y] * inner_integral[YY] + wdN[X] * inner_integral[XY];
+            integral[Y] += wdN[X] * inner_integral[XY] + wdN[Y] * inner_integral[YY];
             ++qshiftL;
         }
         return integral;
@@ -82,9 +82,10 @@ void temperature_condition(std::vector<std::array<T, 2>>& f, const mesh::mesh_2d
                     using namespace metamath::operators;
                     const size_t iL = mesh.global_to_local(eL, node);
                     if (theory_type(model.local_weight) == theory_t::NONLOCAL) {
+                        std::array<T, 2> nonlocal_integral = {};
                         for(const size_t eNL : mesh.neighbours(eL))
-                            integral += integrator(hooke, thermal_strain, model.influence, eL, eNL, iL);
-                        integral *= nonlocal::nonlocal_weight(model.local_weight);
+                            nonlocal_integral += integrator(hooke, thermal_strain, model.influence, eL, eNL, iL);
+                        integral += nonlocal::nonlocal_weight(model.local_weight) * nonlocal_integral;
                     }
                     integral += model.local_weight * integrator(hooke, thermal_strain, eL, iL);
                 }
